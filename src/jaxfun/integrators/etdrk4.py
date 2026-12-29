@@ -35,21 +35,6 @@ def _phi(z: Array, k: int) -> Array:
     return jnp.where(small, series, closed / w**k)
 
 
-def _phi1(z: Array) -> Array:
-    """Return ``phi_1(z) = (exp(z) - 1) / z``."""
-    return _phi(z, 1)
-
-
-def _phi2(z: Array) -> Array:
-    """Return ``phi_2(z) = (exp(z) - 1 - z) / z^2``."""
-    return _phi(z, 2)
-
-
-def _phi3(z: Array) -> Array:
-    """Return ``phi_3(z) = (exp(z) - 1 - z - z^2 / 2) / z^3``."""
-    return _phi(z, 3)
-
-
 def _etdrk4_nonlinear_weights[T: (Array, np.ndarray)](
     phi1: T, phi2: T, phi3: T
 ) -> tuple[T, T, T]:
@@ -156,10 +141,10 @@ class ETDRK4(BaseIntegrator):
         # Stage coefficient:
         #   L^{-1}(exp(hL/2)-I) = (h/2) * phi1(hL/2)
         # and step uses h*Q, hence Q = 0.5 * phi1(hL/2).
-        Q = 0.5 * _phi1(z / 2)
-        phi1 = _phi1(z)
-        phi2 = _phi2(z)
-        phi3 = _phi3(z)
+        Q = 0.5 * _phi(z / 2, 1)
+        phi1 = _phi(z, 1)
+        phi2 = _phi(z, 2)
+        phi3 = _phi(z, 3)
         f1, f2, f3 = _etdrk4_nonlinear_weights(phi1, phi2, phi3)
         return tuple(DiagonalMatrix(c.reshape((-1,))) for c in (E, E2, Q, f1, f2, f3))
 
@@ -167,16 +152,18 @@ class ETDRK4(BaseIntegrator):
         self, dt: float, mass_diag: Array | None
     ) -> tuple[Matrix, ...]:
         """Return ETD coefficients for the dense matrix-function path."""
+        A = self.linear_operator.todense()
+        if mass_diag is not None:
+            Lmat = A / mass_diag.reshape((-1,))[:, None]
+        else:
+            M = self.mass_operator.todense()
+            Lmat = Matrix(M).solve(A)
+
         # On the host in double precision, whatever the precision of the
         # coefficients: the doubling amplifies round-off, and it is done once.
-        A = np.asarray(self.linear_operator.todense())
-        A = A.astype(np.result_type(A.dtype, np.float64))
-        if mass_diag is not None:
-            Lmat = A / np.asarray(mass_diag).reshape((-1,))[:, None]
-        else:
-            Lmat = np.linalg.solve(np.asarray(self.mass_operator.todense()), A)
-
-        (E2, phi1_half, _, _), (E, phi1, phi2, phi3) = _phi_matrices(dt * Lmat)
+        Lmat_np = np.asarray(Lmat)
+        Lmat_np = Lmat_np.astype(np.result_type(Lmat_np.dtype, np.float64))
+        (E2, phi1_half, _, _), (E, phi1, phi2, phi3) = _phi_matrices(dt * Lmat_np)
         Q = 0.5 * phi1_half
         f1, f2, f3 = _etdrk4_nonlinear_weights(phi1, phi2, phi3)
         dtype = jnp.result_type(complex if np.iscomplexobj(E) else float)

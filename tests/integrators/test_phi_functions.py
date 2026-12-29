@@ -7,7 +7,7 @@ import pytest
 
 from jaxfun.galerkin import FunctionSpace, Legendre, TestFunction, TrialFunction
 from jaxfun.integrators import ETDRK4
-from jaxfun.integrators.etdrk4 import _phi1, _phi2, _phi3, _phi_matrices
+from jaxfun.integrators.etdrk4 import _phi, _phi_matrices
 from jaxfun.utils import ulp
 
 
@@ -23,12 +23,12 @@ def _exact(z: float, k: int) -> float:
 Z = [0.0, *(s * 10.0**e for s in (-1, 1) for e in range(-9, 1)), -0.9999, -30, -1e4]
 
 
-@pytest.mark.parametrize(("k", "phi"), enumerate((_phi1, _phi2, _phi3), start=1))
-def test_scalar_phi_functions(k: int, phi) -> None:
+@pytest.mark.parametrize("k", (1, 2, 3))
+def test_scalar_phi_functions(k: int) -> None:
     z = np.asarray(jnp.asarray(Z, dtype=float))
     want = [_exact(float(x), k) for x in z]
     tol = float(ulp(20.0))
-    np.testing.assert_allclose(np.asarray(phi(jnp.asarray(z))), want, rtol=tol)
+    np.testing.assert_allclose(np.asarray(_phi(jnp.asarray(z), k)), want, rtol=tol)
 
 
 def test_matrix_phi_functions() -> None:
