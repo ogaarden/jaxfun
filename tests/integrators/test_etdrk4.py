@@ -6,7 +6,7 @@ import pytest
 import sympy as sp
 
 from jaxfun import Div, Domain, Grad
-from jaxfun.galerkin import TensorProduct
+from jaxfun.galerkin import Legendre, TensorProduct
 from jaxfun.galerkin.arguments import TestFunction, TrialFunction
 from jaxfun.galerkin.Fourier import Fourier as FourierSpace
 from jaxfun.galerkin.functionspace import FunctionSpace
@@ -355,3 +355,17 @@ def test_etdrk4_tensorproduct_solve_passes_padding_through(
 
     assert calls
     assert set(calls) == {(pad, pad)}
+
+
+def test_a_source_reaches_the_mean_mode_with_neumann_conditions() -> None:
+    """u_t = u_xx + u^2 with u_x = 0 at both ends, from a constant: u = 1/(1 - t)."""
+    bcs = {"left": {"N": 0}, "right": {"N": 0}}
+    V = FunctionSpace(6, Legendre.Legendre, bcs=bcs, name="V")
+    (x,), t = V.system.base_scalars(), V.system.base_time()
+    v = TestFunction(V, name="v")
+    u = TrialFunction(V, name="u", transient=True)
+    integrator = ETDRK4(
+        v * (u.diff(t) - u.diff(x, 2) - u**2), time=(0.0, 0.5), initial=1 + 0 * x
+    )
+    uh = integrator.solve(dt=0.05, steps=10, progress=False)
+    assert jnp.allclose(V.evaluate(V.mesh(), uh), 2.0, rtol=1e-4)

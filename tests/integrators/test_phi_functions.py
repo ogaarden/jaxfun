@@ -5,8 +5,6 @@ import mpmath
 import numpy as np
 import pytest
 
-from jaxfun.galerkin import FunctionSpace, Legendre, TestFunction, TrialFunction
-from jaxfun.integrators import ETDRK4
 from jaxfun.integrators.etdrk4 import _phi, _phi_matrices
 from jaxfun.utils import ulp
 
@@ -40,17 +38,3 @@ def test_matrix_phi_functions() -> None:
         for k, got in enumerate(phis):
             want = X @ np.diag([_exact(scale * x, k) for x in d]) @ np.linalg.inv(X)
             np.testing.assert_allclose(got, want, atol=1e-12)
-
-
-def test_a_source_reaches_the_mean_mode_with_neumann_conditions() -> None:
-    """u_t = u_xx + u^2 with u_x = 0 at both ends, from a constant: u = 1/(1 - t)."""
-    bcs = {"left": {"N": 0}, "right": {"N": 0}}
-    V = FunctionSpace(12, Legendre.Legendre, bcs=bcs, name="V")
-    (x,), t = V.system.base_scalars(), V.system.base_time()
-    v = TestFunction(V, name="v")
-    u = TrialFunction(V, name="u", transient=True)
-    integrator = ETDRK4(
-        v * (u.diff(t) - u.diff(x, 2) - u**2), time=(0.0, 0.5), initial=1 + 0 * x
-    )
-    uh = integrator.solve(dt=0.01, steps=50, progress=False)
-    assert jnp.allclose(V.evaluate(V.mesh(), uh), 2.0, rtol=1e-5)

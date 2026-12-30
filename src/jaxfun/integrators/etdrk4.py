@@ -166,7 +166,11 @@ class ETDRK4(BaseIntegrator):
         (E2, phi1_half, _, _), (E, phi1, phi2, phi3) = _phi_matrices(dt * Lmat_np)
         Q = 0.5 * phi1_half
         f1, f2, f3 = _etdrk4_nonlinear_weights(phi1, phi2, phi3)
-        dtype = jnp.result_type(complex if np.iscomplexobj(E) else float)
+        dtype = (
+            jnp.result_type(Lmat.dtype, jnp.complex64)
+            if np.iscomplexobj(E)
+            else Lmat.dtype
+        )
         return tuple(Matrix(jnp.asarray(c, dtype)) for c in (E, E2, Q, f1, f2, f3))
 
     def _N(self, u_hat: Array, N: ScalarPadding = None) -> Array:
